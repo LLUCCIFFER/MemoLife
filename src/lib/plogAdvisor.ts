@@ -1,7 +1,8 @@
 import type { DayMemory, PlogOutput, RecordFragment } from "../types";
 
 export type PlogThemeId = "lemon" | "sky" | "coral" | "leaf" | "lilac";
-export type PlogFontStyle = "clean" | "note" | "poster";
+export type PlogFontStyle = "clean" | "note" | "poster" | "serif" | "mono";
+export type PlogLayoutPreset = "scrapbook" | "grid" | "magazine" | "film";
 
 export interface PlogTheme {
   id: PlogThemeId;
@@ -27,6 +28,55 @@ export const plogFontStyles: Array<{ id: PlogFontStyle; label: string; descripti
   { id: "clean", label: "清爽", description: "适合日常 plog" },
   { id: "note", label: "手账", description: "像贴在边上的批注" },
   { id: "poster", label: "海报", description: "标题更醒目" },
+  { id: "serif", label: "杂志", description: "更像拼贴标题" },
+  { id: "mono", label: "打字机", description: "适合日期和碎碎念" },
+];
+
+export const plogLayoutPresets: Array<{
+  aspectRatio: PlogOutput["aspectRatio"];
+  description: string;
+  fontStyle: PlogFontStyle;
+  id: PlogLayoutPreset;
+  label: string;
+  style: PlogOutput["style"];
+  themeId: PlogThemeId;
+}> = [
+  {
+    aspectRatio: "4:5",
+    description: "大主图、贴纸边、手写短评，适合一张好照片做封面。",
+    fontStyle: "note",
+    id: "scrapbook",
+    label: "贴纸手账",
+    style: "cutout",
+    themeId: "lemon",
+  },
+  {
+    aspectRatio: "1:1",
+    description: "均衡网格、统一色调，适合多图日常 plog。",
+    fontStyle: "clean",
+    id: "grid",
+    label: "干净拼图",
+    style: "filter",
+    themeId: "sky",
+  },
+  {
+    aspectRatio: "4:5",
+    description: "海报标题、主图压场、短评排版，适合食物和吐槽。",
+    fontStyle: "poster",
+    id: "magazine",
+    label: "杂志短评",
+    style: "commentary",
+    themeId: "coral",
+  },
+  {
+    aspectRatio: "9:16",
+    description: "竖向分镜、时间标签，适合一整天的故事流。",
+    fontStyle: "clean",
+    id: "film",
+    label: "胶片分镜",
+    style: "comic",
+    themeId: "lilac",
+  },
 ];
 
 const includesAny = (value: string, words: string[]) => words.some((word) => value.includes(word));

@@ -1,7 +1,10 @@
-import { useMemo, useState } from "react";
-import { CalendarHeart, Download, FileText, ImageDown, Search, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { BookOpen, CalendarHeart, CheckCircle2, Download, FileText, ImageDown, RotateCcw, Save, Search, Sparkles } from "lucide-react";
+import { Button } from "../components/Button";
 import { SectionHeader } from "../components/SectionHeader";
 import { Tag } from "../components/Tag";
+import { generateDiaryWithAI } from "../lib/aiDiary";
+import { diaryTones, type DiaryTone } from "../lib/diaryGenerator";
 import { downloadMemoryMarkdown, exportMemoryImageCollection } from "../lib/memoryExporter";
 import type { DayMemory, RecordType } from "../types";
 
@@ -9,6 +12,7 @@ interface MemoriesPageProps {
   activeDate: string;
   memories: DayMemory[];
   onDateSelect: (date: string) => void;
+  onMemoryChange: Dispatch<SetStateAction<DayMemory>>;
 }
 
 type TopicFilter = "all" | "食物" | "风景" | "idea" | "drama" | "小确幸";
@@ -107,11 +111,16 @@ const currentShanghaiMonthDay = () => {
 
 const displayMonthDay = (date: string) => date.slice(5).replace("-", "/");
 
-export function MemoriesPage({ activeDate, memories, onDateSelect }: MemoriesPageProps) {
+export function MemoriesPage({ activeDate, memories, onDateSelect, onMemoryChange }: MemoriesPageProps) {
   const [query, setQuery] = useState("");
   const [activeTopic, setActiveTopic] = useState<TopicFilter>("all");
   const [activeType, setActiveType] = useState<TypeFilter>("all");
   const [exportingDate, setExportingDate] = useState<string>("");
+  const [diaryTone, setDiaryTone] = useState<DiaryTone>("可爱吐槽");
+  const [isGeneratingDiary, setIsGeneratingDiary] = useState(false);
+  const [isEditingDiary, setIsEditingDiary] = useState(false);
+  const [diaryBodyDraft, setDiaryBodyDraft] = useState("");
+  const [diaryFeedback, setDiaryFeedback] = useState("");
 
   const recordedCount = memories.filter((memory) => memory.fragments.length > 0).length;
   const selectedMemory = memories.find((memory) => memory.date === activeDate) ?? memories[0];
@@ -129,6 +138,18 @@ export function MemoriesPage({ activeDate, memories, onDateSelect }: MemoriesPag
     });
   }, [activeTopic, activeType, memories, query]);
 
+  useEffect(() => {
+    setDiaryTone(selectedDiary?.tone ?? "可爱吐槽");
+    setDiaryBodyDraft(selectedDiary?.body ?? "");
+    setIsEditingDiary(false);
+  }, [activeDate, selectedDiary?.id]);
+
+  useEffect(() => {
+    if (!diaryFeedback) return;
+    const timer = window.setTimeout(() => setDiaryFeedback(""), 2800);
+    return () => window.clearTimeout(timer);
+  }, [diaryFeedback]);
+
   const handleImageExport = async (memory: DayMemory) => {
     setExportingDate(memory.date);
     try {
@@ -136,6 +157,42 @@ export function MemoriesPage({ activeDate, memories, onDateSelect }: MemoriesPag
     } finally {
       setExportingDate("");
     }
+  };
+
+  const handleGenerateDiary = async (tone = diaryTone) => {
+    if (!selectedMemory?.fragments.length) return;
+    setIsGeneratingDiary(true);
+    try {
+      const result = await generateDiaryWithAI(selectedMemory, tone);
+      onMemoryChange((current) => ({
+        ...current,
+        diaryVersions: [...current.diaryVersions, result.diary].slice(-3),
+        selectedDiaryId: result.diary.id,
+      }));
+      setDiaryBodyDraft(result.diary.body);
+      setIsEditingDiary(false);
+      setDiaryFeedback(result.message);
+    } finally {
+      setIsGeneratingDiary(false);
+    }
+  };
+
+  const handleEditDiary = () => {
+    if (!selectedDiary) return;
+    setDiaryBodyDraft(selectedDiary.body);
+    setIsEditingDiary(true);
+  };
+
+  const handleSaveDiary = () => {
+    if (!selectedDiary) return;
+    onMemoryChange((current) => ({
+      ...current,
+      diaryVersions: current.diaryVersions.map((item) =>
+        item.id === selectedDiary.id ? { ...item, body: diaryBodyDraft.trim() || item.body } : item,
+      ),
+    }));
+    setIsEditingDiary(false);
+    setDiaryFeedback("正文保存好了，这一天会按你的版本保留。");
   };
 
   return (
@@ -227,28 +284,97 @@ export function MemoriesPage({ activeDate, memories, onDateSelect }: MemoriesPag
         </button>
       )}
 
+      {diaryFeedback && (
+        <div className="feedback-toast feedback-generate" role="status">
+          <CheckCircle2 size={18} aria-hidden="true" />
+          <span>{diaryFeedback}</span>
+        </div>
+      )}
+
       {selectedMemory && (
-        <section className={`memory-detail-card memory-${toneForMemory(selectedMemory)}`}>
-          <div>
-            <span className="section-kicker">当前日记页</span>
-            <h2>{selectedMemory.dayTitle}</h2>
-            <p>{selectedMemory.dayMood}</p>
+        <section className={`memory-diary-workbench memory-${toneForMemory(selectedMemory)}`}>
+          <SectionHeader
+            kicker="AI 日记"
+            title={selectedDiary?.title ?? `${selectedMemory.displayDate} 的故事草稿`}
+            aside={selectedDiary?.tone ?? selectedMemory.displayDate}
+          />
+          <div className="memory-diary-meta">
+            <span>{selectedMemory.fragments.length ? `${selectedMemory.fragments.length} 个生活分镜` : "还没有片段"}</span>
+            <span>{selectedMemory.plogOutputs.length ? `${selectedMemory.plogOutputs.length} 张 Plog` : "还没做图"}</span>
+            <span>{selectedDiary?.source === "ai" ? "云端 AI" : selectedDiary ? "本地草稿" : "待生成"}</span>
           </div>
-          <div className="memory-detail-grid">
-            <div>
-              <strong>片段</strong>
-              <p>{selectedMemory.fragments.length ? `${selectedMemory.fragments.length} 个生活分镜` : "还没有片段"}</p>
-            </div>
-            <div>
-              <strong>AI 日记</strong>
-              <p>{selectedDiary ? selectedDiary.title : "还未生成"}</p>
-            </div>
-            <div>
-              <strong>Plog</strong>
-              <p>{selectedMemory.plogOutputs.length ? `${selectedMemory.plogOutputs.length} 张已保存` : "还没做图"}</p>
-            </div>
+          <div className="choice-block" aria-label="日记语气">
+            {diaryTones.map((tone) => (
+              <button
+                key={tone}
+                type="button"
+                className={`chip-button ${diaryTone === tone ? "is-selected" : ""}`}
+                aria-pressed={diaryTone === tone}
+                onClick={() => setDiaryTone(tone)}
+              >
+                {tone}
+              </button>
+            ))}
           </div>
-          {selectedDiary?.quote && <blockquote>{selectedDiary.quote}</blockquote>}
+          <div className="ai-data-note" role="note">
+            <Sparkles size={18} aria-hidden="true" />
+            <p>日记会读取当前选中日期的文字、语音转写、图片说明和标签；生成后可以继续编辑，保存后会留在这一天的回忆里。</p>
+          </div>
+          <div className="button-row">
+            <Button
+              disabled={!selectedMemory.fragments.length || isGeneratingDiary}
+              icon={<Sparkles size={16} aria-hidden="true" />}
+              onClick={() => handleGenerateDiary(diaryTone)}
+            >
+              {isGeneratingDiary ? "生成中" : selectedDiary ? "重新生成" : "生成日记"}
+            </Button>
+            {selectedDiary && (
+              isEditingDiary ? (
+                <Button icon={<Save size={16} aria-hidden="true" />} onClick={handleSaveDiary}>
+                  保存正文
+                </Button>
+              ) : (
+                <Button variant="secondary" icon={<BookOpen size={16} aria-hidden="true" />} onClick={handleEditDiary}>
+                  编辑日记
+                </Button>
+              )
+            )}
+            {selectedDiary && (
+              <Button variant="secondary" icon={<RotateCcw size={16} aria-hidden="true" />} onClick={() => handleGenerateDiary(diaryTone)}>
+                再来一版
+              </Button>
+            )}
+          </div>
+          {isGeneratingDiary && <div className="diary-loading">正在把这一天的小碎片排成故事...</div>}
+          {!isGeneratingDiary && selectedDiary && (
+            <article className="diary-paper memory-diary-paper">
+              <div className="diary-summary-grid">
+                {selectedDiary.summary.map((line, index) => (
+                  <p key={`${selectedDiary.id}-${index}`}>
+                    <strong>{index + 1}</strong>
+                    {line}
+                  </p>
+                ))}
+              </div>
+              {isEditingDiary ? (
+                <textarea
+                  className="diary-editor"
+                  aria-label="编辑 AI 日记正文"
+                  value={diaryBodyDraft}
+                  onChange={(event) => setDiaryBodyDraft(event.target.value)}
+                />
+              ) : (
+                <p className="diary-body">{selectedDiary.body}</p>
+              )}
+              <blockquote>{selectedDiary.quote}</blockquote>
+              <p className="emotion-tail">{selectedDiary.emotionTail}</p>
+            </article>
+          )}
+          {!isGeneratingDiary && !selectedDiary && (
+            <div className="empty-panel">
+              {selectedMemory.fragments.length ? "点一下生成日记，把这一天整理成以后能一眼想起来的故事。" : "这一天还没有片段，先回到今天页记一格。"}
+            </div>
+          )}
         </section>
       )}
 

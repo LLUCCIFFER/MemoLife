@@ -1,11 +1,12 @@
 import type { DayMemory, PlogOutput, RecordFragment } from "../types";
-import type { PlogFontStyle } from "./plogAdvisor";
+import type { PlogFontStyle, PlogLayoutPreset } from "./plogAdvisor";
 
 interface ExportPlogOptions {
   aspectRatio: PlogOutput["aspectRatio"];
   caption: string;
   fontStyle: PlogFontStyle;
   fragments: RecordFragment[];
+  layoutPreset: PlogLayoutPreset;
   memory: DayMemory;
   style: PlogOutput["style"];
   themeColor: string;
@@ -170,6 +171,103 @@ const drawSubjectCutoutImage = (
   ctx.restore();
 };
 
+const drawTape = (ctx: CanvasRenderingContext2D, x: number, y: number, width: number, rotation = -0.08) => {
+  ctx.save();
+  ctx.translate(x + width / 2, y + 16);
+  ctx.rotate(rotation);
+  ctx.fillStyle = "rgba(255,255,255,0.74)";
+  ctx.fillRect(-width / 2, -16, width, 32);
+  ctx.strokeStyle = "rgba(31,31,31,0.38)";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(-width / 2, -16, width, 32);
+  ctx.restore();
+};
+
+const drawPill = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill = colors.lemon) => {
+  const width = Math.max(118, ctx.measureText(text).width + 44);
+  roundedRect(ctx, x, y, width, 46, 23);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = colors.ink;
+  ctx.stroke();
+  ctx.fillStyle = colors.ink;
+  ctx.font = "900 22px system-ui, sans-serif";
+  ctx.fillText(text, x + 22, y + 30);
+  return width;
+};
+
+const drawSoftGrid = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
+  ctx.strokeStyle = "rgba(31,31,31,0.075)";
+  ctx.lineWidth = 1;
+  for (let x = 0; x < width; x += 54) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+  }
+  for (let y = 0; y < height; y += 54) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+    ctx.stroke();
+  }
+};
+
+const drawImageCard = async (
+  ctx: CanvasRenderingContext2D,
+  fragment: RecordFragment,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  options: { caption?: boolean; fill?: string; filter?: string; label?: string; radius?: number } = {},
+) => {
+  const radius = options.radius ?? 22;
+  drawCard(ctx, x, y, width, height, options.fill ?? colors.white, radius);
+  const media = fragment.media?.[0];
+  const imageHeight = options.caption === false ? height - 26 : Math.max(120, height - 118);
+  ctx.save();
+  roundedRect(ctx, x + 18, y + 18, width - 36, imageHeight, radius - 6);
+  ctx.clip();
+  if (media) {
+    try {
+      const image = await loadImage(media.url);
+      ctx.filter = options.filter ?? "none";
+      drawCoverImage(ctx, image, x + 18, y + 18, width - 36, imageHeight);
+      ctx.filter = "none";
+    } catch {
+      ctx.fillStyle = colors.sky;
+      ctx.fillRect(x + 18, y + 18, width - 36, imageHeight);
+    }
+  } else {
+    ctx.fillStyle = colors.lemon;
+    ctx.fillRect(x + 18, y + 18, width - 36, imageHeight);
+  }
+  ctx.restore();
+
+  if (options.label) {
+    ctx.font = "900 20px system-ui, sans-serif";
+    drawPill(ctx, options.label, x + 32, y + 32, colors.white);
+  }
+
+  if (options.caption !== false) {
+    ctx.fillStyle = colors.ink;
+    ctx.font = "900 24px system-ui, sans-serif";
+    ctx.fillText(fragment.scene, x + 24, y + height - 70);
+    ctx.font = "700 22px system-ui, sans-serif";
+    wrapText(ctx, fragment.aiSummary || fragment.text, x + 24, y + height - 36, width - 48, 26, 2);
+  }
+};
+
+const drawFooter = (ctx: CanvasRenderingContext2D, canvasHeight: number, themeColor: string) => {
+  ctx.font = "900 24px system-ui, sans-serif";
+  drawPill(ctx, "MemoLife", 70, canvasHeight - 96, themeColor);
+  ctx.fillStyle = colors.gray;
+  ctx.font = "800 22px system-ui, sans-serif";
+  ctx.fillText("made from today's fragments", 250, canvasHeight - 66);
+};
+
 const wrapText = (
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -266,6 +364,7 @@ export const exportPlogImage = async ({
   caption,
   fontStyle,
   fragments,
+  layoutPreset,
   memory,
   style,
   themeColor,
@@ -280,43 +379,29 @@ export const exportPlogImage = async ({
     throw new Error("Canvas is not available.");
   }
 
-  const selected = fragments.length ? fragments.slice(0, 6) : memory.fragments.slice(0, 6);
+  const selected = fragments.slice(0, 6);
 
   ctx.fillStyle =
-    style === "cutout"
-      ? themeColor
-      : style === "filter"
-        ? themeSoftColor
-        : style === "commentary"
+    layoutPreset === "scrapbook"
+      ? themeSoftColor
+      : layoutPreset === "magazine"
+        ? colors.paper
+        : layoutPreset === "grid"
           ? themeSoftColor
           : colors.paper;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.strokeStyle = "rgba(31,31,31,0.08)";
-  ctx.lineWidth = 1;
-  for (let x = 0; x < canvas.width; x += 54) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, canvas.height);
-    ctx.stroke();
-  }
-  for (let y = 0; y < canvas.height; y += 54) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(canvas.width, y);
-    ctx.stroke();
-  }
+  drawSoftGrid(ctx, canvas.width, canvas.height);
 
   drawHeader(ctx, memory, title, caption, fontStyle);
 
-  if (style === "cutout") {
+  if (layoutPreset === "scrapbook") {
     const primary = selected[0];
     if (primary?.media?.[0]) {
       const image = await loadImage(primary.media[0].url);
       if (primary.media[0].isCutout) {
-        drawSubjectCutoutImage(ctx, image, 140, 300, 800, aspectRatio === "9:16" ? 720 : 560);
+        drawSubjectCutoutImage(ctx, image, 130, 310, 820, aspectRatio === "9:16" ? 760 : 590);
       } else {
-        drawStickerImage(ctx, image, 140, 300, 800, aspectRatio === "9:16" ? 720 : 560);
+        drawStickerImage(ctx, image, 130, 310, 820, aspectRatio === "9:16" ? 760 : 590);
       }
     } else if (primary) {
       drawCard(ctx, 160, 320, 760, 440, colors.white, 28);
@@ -324,49 +409,82 @@ export const exportPlogImage = async ({
       ctx.font = `900 48px ${fontFamilyFor(fontStyle)}`;
       wrapText(ctx, primary.scene, 230, 490, 600, 56, 3);
     }
-    const noteY = aspectRatio === "9:16" ? 1120 : 920;
-    selected.slice(0, 3).forEach((fragment, index) => {
-      drawCard(ctx, 120 + index * 250, noteY, 220, 120, index === 1 ? themeSoftColor : colors.paper, 16);
+    drawTape(ctx, 155, 290, 230, -0.1);
+    const noteY = aspectRatio === "9:16" ? 1130 : 930;
+    selected.slice(0, 4).forEach((fragment, index) => {
+      drawCard(ctx, 90 + (index % 2) * 455, noteY + Math.floor(index / 2) * 148, 405, 118, index % 2 ? themeColor : colors.paper, 16);
       ctx.fillStyle = colors.ink;
-      ctx.font = `800 24px ${fontFamilyFor(fontStyle)}`;
-      wrapText(ctx, fragment.aiSummary, 142 + index * 250, noteY + 45, 176, 30, 2);
+      ctx.font = `900 23px ${fontFamilyFor(fontStyle)}`;
+      ctx.fillText(fragment.scene, 120 + (index % 2) * 455, noteY + 44 + Math.floor(index / 2) * 148);
+      ctx.font = `700 22px ${fontFamilyFor(fontStyle)}`;
+      wrapText(ctx, fragment.aiSummary, 120 + (index % 2) * 455, noteY + 78 + Math.floor(index / 2) * 148, 340, 26, 2);
     });
-  } else if (style === "filter") {
+  } else if (layoutPreset === "grid") {
     const cols = 2;
-    const panelWidth = 430;
-    const panelHeight = aspectRatio === "9:16" ? 420 : 330;
-    for (let index = 0; index < Math.min(selected.length, 4); index += 1) {
+    const panelWidth = 438;
+    const panelHeight = aspectRatio === "1:1" ? 306 : 372;
+    for (let index = 0; index < Math.min(selected.length, 6); index += 1) {
       const row = Math.floor(index / cols);
       const col = index % cols;
-      await drawPanelImageOrText(ctx, selected[index], 70 + col * 500, 310 + row * (panelHeight + 34), panelWidth, panelHeight, "sepia(0.2) saturate(0.85) contrast(1.06)");
+      await drawImageCard(ctx, selected[index], 70 + col * 502, 310 + row * (panelHeight + 34), panelWidth, panelHeight, {
+        filter: "sepia(0.16) saturate(0.9) contrast(1.08)",
+        label: `0${index + 1}`,
+      });
     }
-  } else if (style === "commentary") {
-    for (let index = 0; index < Math.min(selected.length, 4); index += 1) {
-      const y = 310 + index * 210;
-      await drawPanelImageOrText(ctx, selected[index], 70, y, 330, 180, "none");
-      drawCard(ctx, 430, y, 580, 180, index % 2 ? colors.paper : themeSoftColor, 16);
+  } else if (layoutPreset === "magazine") {
+    const primary = selected[0];
+    if (primary) {
+      await drawImageCard(ctx, primary, 70, 300, 940, 520, {
+        caption: false,
+        fill: themeSoftColor,
+        filter: style === "filter" ? "sepia(0.16) saturate(0.9) contrast(1.08)" : "none",
+      });
+      drawTape(ctx, 735, 282, 190, 0.08);
+      drawCard(ctx, 108, 650, 650, 210, colors.paper, 20);
       ctx.fillStyle = colors.ink;
-      ctx.font = `900 30px ${fontFamilyFor(fontStyle)}`;
-      ctx.fillText(selected[index].scene, 460, y + 52);
-      ctx.font = `700 26px ${fontFamilyFor(fontStyle)}`;
-      wrapText(ctx, selected[index].text || selected[index].aiSummary, 460, y + 94, 500, 34, 2);
+      ctx.font = `950 42px ${fontFamilyFor(fontStyle)}`;
+      wrapText(ctx, primary.scene, 140, 708, 560, 46, 1);
+      ctx.font = `800 28px ${fontFamilyFor(fontStyle)}`;
+      wrapText(ctx, primary.aiSummary || primary.text, 140, 760, 560, 34, 3);
+    }
+    for (let index = 0; index < Math.min(selected.length, 4); index += 1) {
+      const y = 900 + index * 154;
+      if (y > canvas.height - 190) break;
+      drawCard(ctx, 70, y, 940, 128, index % 2 ? colors.paper : themeSoftColor, 18);
+      ctx.fillStyle = colors.ink;
+      ctx.font = `950 26px ${fontFamilyFor(fontStyle)}`;
+      ctx.fillText(`${index + 1}. ${selected[index].scene}`, 105, y + 47);
+      ctx.font = `700 24px ${fontFamilyFor(fontStyle)}`;
+      wrapText(ctx, selected[index].text || selected[index].aiSummary, 105, y + 84, 850, 28, 2);
     }
   } else {
-    const cols = aspectRatio === "9:16" ? 1 : 2;
-    const panelWidth = cols === 1 ? 940 : 455;
-    const panelHeight = aspectRatio === "1:1" ? 330 : 390;
-    for (let index = 0; index < Math.min(selected.length, cols === 1 ? 4 : 6); index += 1) {
-      const row = Math.floor(index / cols);
-      const col = index % cols;
-      await drawPanelImageOrText(ctx, selected[index], 70 + col * 485, 310 + row * (panelHeight + 30), panelWidth, panelHeight);
+    const railX = 88;
+    const panelWidth = 860;
+    const panelHeight = aspectRatio === "9:16" ? 248 : 210;
+    for (let index = 0; index < Math.min(selected.length, 5); index += 1) {
+      const y = 315 + index * (panelHeight + 34);
+      if (y > canvas.height - 190) break;
+      ctx.fillStyle = themeColor;
+      ctx.beginPath();
+      ctx.arc(railX, y + 44, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = colors.ink;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      if (index < Math.min(selected.length, 5) - 1) {
+        ctx.beginPath();
+        ctx.moveTo(railX, y + 72);
+        ctx.lineTo(railX, y + panelHeight + 28);
+        ctx.stroke();
+      }
+      await drawImageCard(ctx, selected[index], 130, y, panelWidth, panelHeight, {
+        fill: index % 2 ? colors.paper : themeSoftColor,
+        label: selected[index].createdAt,
+      });
     }
   }
 
-  ctx.fillStyle = colors.ink;
-  ctx.font = `800 24px ${fontFamilyFor(fontStyle)}`;
-  ctx.fillText("MemoLife", 70, canvas.height - 60);
-  ctx.fillStyle = colors.gray;
-  ctx.fillText("made from today's fragments", 220, canvas.height - 60);
+  drawFooter(ctx, canvas.height, themeColor);
 
   return canvas.toDataURL("image/png");
 };

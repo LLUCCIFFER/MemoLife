@@ -123,10 +123,8 @@ export function App() {
           <MemoriesPage
             activeDate={activeDate}
             memories={memoryList}
-            onDateSelect={(date) => {
-              setActiveDate(date);
-              window.location.hash = "today";
-            }}
+            onDateSelect={setActiveDate}
+            onMemoryChange={updateActiveMemory}
           />
         )}
         {activeRoute === "studio" && <StudioPage memory={activeMemory} onMemoryChange={updateActiveMemory} />}

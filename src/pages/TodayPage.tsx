@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
-  BookOpen,
   Camera,
   CheckCircle2,
   Clock3,
@@ -9,8 +8,6 @@ import {
   Mic,
   Moon,
   PenLine,
-  RotateCcw,
-  Save,
   Sparkles,
   TrendingUp,
   X,
@@ -21,9 +18,7 @@ import { GenerateCard } from "../components/GenerateCard";
 import { IconButton } from "../components/IconButton";
 import { SectionHeader } from "../components/SectionHeader";
 import { Tag } from "../components/Tag";
-import { generateDiaryWithAI } from "../lib/aiDiary";
 import { removeRecordAndGeneratedContent } from "../lib/dataControls";
-import { diaryTones, type DiaryTone } from "../lib/diaryGenerator";
 import { getFollowUpQuestions, getGentleNudge, getHabitStats } from "../lib/habit";
 import type { DayMemory, MediaAsset, Mood, RecordFragment, RecordType } from "../types";
 
@@ -92,11 +87,11 @@ const createSummary = (text: string, tags: string[]) => {
 };
 
 export function TodayPage({ activeDate, memories, memory, onDateChange, onMemoryChange }: TodayPageProps) {
-  const diary = memory.diaryVersions.find((item) => item.id === memory.selectedDiaryId);
+  const diary = memory.diaryVersions.find((item) => item.id === memory.selectedDiaryId) ?? memory.diaryVersions[0];
+  const hasDiary = Boolean(diary);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
   const captureRef = useRef<HTMLElement | null>(null);
-  const diarySectionRef = useRef<HTMLElement | null>(null);
   const [draftText, setDraftText] = useState("");
   const [draftMood, setDraftMood] = useState<Mood>("开心");
   const [draftTags, setDraftTags] = useState<string[]>(["小确幸"]);
@@ -105,14 +100,10 @@ export function TodayPage({ activeDate, memories, memory, onDateChange, onMemory
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleted, setDeleted] = useState<DeletedRecordSnapshot | null>(null);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
-  const [diaryTone, setDiaryTone] = useState<DiaryTone>("可爱吐槽");
-  const [isGeneratingDiary, setIsGeneratingDiary] = useState(false);
-  const [isEditingDiary, setIsEditingDiary] = useState(false);
-  const [diaryBodyDraft, setDiaryBodyDraft] = useState("");
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [recentFragmentId, setRecentFragmentId] = useState<string | null>(null);
   const habitStats = useMemo(() => getHabitStats(memories), [memories]);
-  const gentleNudge = getGentleNudge(memory, Boolean(diary));
+  const gentleNudge = getGentleNudge(memory, hasDiary);
   const followUpQuestions = getFollowUpQuestions(memory);
 
   useEffect(() => {
@@ -307,42 +298,6 @@ export function TodayPage({ activeDate, memories, memory, onDateChange, onMemory
     setFeedback({ message: "撤销成功，那一格回来了。", tone: "save" });
   };
 
-  const handleGenerateDiary = async (tone = diaryTone) => {
-    if (!memory.fragments.length) return;
-    setIsGeneratingDiary(true);
-    try {
-      const result = await generateDiaryWithAI(memory, tone);
-      onMemoryChange((current) => ({
-        ...current,
-        diaryVersions: [...current.diaryVersions, result.diary].slice(-3),
-        selectedDiaryId: result.diary.id,
-      }));
-      setDiaryBodyDraft(result.diary.body);
-      setIsEditingDiary(false);
-      setFeedback({ message: result.message, tone: "generate" });
-    } finally {
-      setIsGeneratingDiary(false);
-    }
-  };
-
-  const handleEditDiary = () => {
-    if (!diary) return;
-    setDiaryBodyDraft(diary.body);
-    setIsEditingDiary(true);
-  };
-
-  const handleSaveDiary = () => {
-    if (!diary) return;
-    onMemoryChange((current) => ({
-      ...current,
-      diaryVersions: current.diaryVersions.map((item) =>
-        item.id === diary.id ? { ...item, body: diaryBodyDraft.trim() || item.body } : item,
-      ),
-    }));
-    setIsEditingDiary(false);
-    setFeedback({ message: "正文保存好了，今天这页更像你了。", tone: "save" });
-  };
-
   const canSave = Boolean(draftText.trim() || draftMedia);
   const getScrollBehavior = (): ScrollBehavior =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
@@ -351,18 +306,12 @@ export function TodayPage({ activeDate, memories, memory, onDateChange, onMemory
     textAreaRef.current?.focus();
     window.setTimeout(() => textAreaRef.current?.focus(), 260);
   };
-  const scrollToDiary = () => {
-    diarySectionRef.current?.scrollIntoView({ behavior: getScrollBehavior(), block: "start" });
-  };
   const handleNudgeAction = () => {
     if (!memory.fragments.length || memory.fragments.length === 1) {
       scrollToCapture();
       return;
     }
-    scrollToDiary();
-    if (!diary && !isGeneratingDiary) {
-      handleGenerateDiary();
-    }
+    window.location.hash = "memories";
   };
   const handleFollowUpQuestion = (question: string) => {
     setDraftText((current) => (current.trim() ? `${current.trim()}\n${question} ` : `${question} `));
@@ -576,10 +525,12 @@ export function TodayPage({ activeDate, memories, memory, onDateChange, onMemory
             tone="diary"
             eyebrow="日记草稿"
             title={diary?.title ?? "今天的小故事"}
-            body={diary?.quote ?? "正在等你多留一格。"}
-            action={isGeneratingDiary ? "生成中" : "生成日记"}
-            disabled={!memory.fragments.length || isGeneratingDiary}
-            onAction={() => handleGenerateDiary()}
+            body={diary?.quote ?? "记录够了以后，可以去回忆页把今天整理成一篇日记。"}
+            action={diary ? "去编辑日记" : "去生成日记"}
+            disabled={!memory.fragments.length}
+            onAction={() => {
+              window.location.hash = "memories";
+            }}
           />
           <GenerateCard
             tone="plog"
@@ -598,66 +549,6 @@ export function TodayPage({ activeDate, memories, memory, onDateChange, onMemory
         </div>
       </section>
 
-      <section ref={diarySectionRef} className="diary-section" aria-labelledby="diary-title">
-        <SectionHeader kicker="AI 日记" title={diary?.title ?? "先留下一格，再写今天"} aside={diary?.tone} />
-        <div className="choice-block" aria-label="日记语气">
-          {diaryTones.map((tone) => (
-            <button
-              key={tone}
-              type="button"
-              className={`chip-button ${diaryTone === tone ? "is-selected" : ""}`}
-              aria-pressed={diaryTone === tone}
-              onClick={() => setDiaryTone(tone)}
-            >
-              {tone}
-            </button>
-          ))}
-        </div>
-        {isGeneratingDiary && <div className="diary-loading">正在把今天的小碎片排成故事...</div>}
-        {!isGeneratingDiary && diary && (
-          <article className="diary-paper">
-            <div className="diary-summary-grid">
-              {diary.summary.map((line, index) => (
-                <p key={`${diary.id}-${index}`}>
-                  <strong>{index + 1}</strong>
-                  {line}
-                </p>
-              ))}
-            </div>
-            {isEditingDiary ? (
-              <textarea
-                className="diary-editor"
-                aria-label="编辑 AI 日记正文"
-                value={diaryBodyDraft}
-                onChange={(event) => setDiaryBodyDraft(event.target.value)}
-              />
-            ) : (
-              <p className="diary-body">{diary.body}</p>
-            )}
-            <blockquote>{diary.quote}</blockquote>
-            <p className="emotion-tail">{diary.emotionTail}</p>
-            <div className="button-row">
-              <Button
-                variant="secondary"
-                icon={<RotateCcw size={16} aria-hidden="true" />}
-                onClick={() => handleGenerateDiary(diaryTone)}
-              >
-                重新生成
-              </Button>
-              {isEditingDiary ? (
-                <Button icon={<Save size={16} aria-hidden="true" />} onClick={handleSaveDiary}>
-                  保存正文
-                </Button>
-              ) : (
-                <Button variant="secondary" icon={<BookOpen size={16} aria-hidden="true" />} onClick={handleEditDiary}>
-                  编辑日记
-                </Button>
-              )}
-            </div>
-          </article>
-        )}
-        {!isGeneratingDiary && !diary && <div className="empty-panel">这里会放今天的 AI 日记草稿。</div>}
-      </section>
     </div>
   );
 }
