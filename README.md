@@ -10,6 +10,13 @@ MemoLife 是一款以「随手记录 + AI 日记重构 + AI plog 手账生成」
   <img src="./docs/demo/memories.png" alt="MemoLife 回忆页" width="260" />
 </p>
 
+<img width="732" height="977" alt="image" src="https://github.com/user-attachments/assets/0bdf5325-ee28-4ad4-b6ab-8393d5ae58c7" />
+<img width="713" height="914" alt="image" src="https://github.com/user-attachments/assets/f1464825-e8fe-4aa7-bfc6-87ec8da14c05" />
+<img width="713" height="968" alt="image" src="https://github.com/user-attachments/assets/3868a30b-d11e-4f00-b2aa-b78f617adfe1" />
+<img width="832" height="1061" alt="image" src="https://github.com/user-attachments/assets/c94b8dbf-8c0f-49ff-8bd1-4e748aa73650" />
+<img width="847" height="1064" alt="image" src="https://github.com/user-attachments/assets/d7fd0b3a-a30e-40b1-bf20-daf1d39ee5ad" />
+
+
 ## Highlights
 
 - 多形式记录：支持文字、图片、语音入口、心情和轻标签。
